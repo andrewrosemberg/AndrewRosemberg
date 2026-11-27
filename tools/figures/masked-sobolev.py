@@ -124,7 +124,11 @@ def fig_acopf_mean():
     ax.bar(x - w / 2 - .01, sob, w, color=SOB, zorder=2, label="Masked Sobolev")
     ax.bar(x + w / 2 + .01, val, w, color=VAL, zorder=2, label="Value-only")
     for xi, s, v in zip(x, sob, val):
-        ax.text(xi - w / 2 - .01, s + .0003, f"{s:.4f}", ha="center", va="bottom", fontsize=13, color=INK)
+        # A label is wider than its bar, so a centered Sobolev label would run into the taller
+        # value-only bar beside it. End it a fixed 4 pt short of that bar instead (offset in
+        # points, so the clearance holds for any rendered size and fallback font).
+        ax.annotate(f"{s:.4f}", (xi + .01, s + .0003), xytext=(-4, 0), textcoords="offset points",
+                    ha="right", va="bottom", fontsize=13, color=INK)
         ax.text(xi + w / 2 + .01, v + .0003, f"{v:.4f}", ha="center", va="bottom", fontsize=13, color=INK)
     ax.set_xticks(x, NETS)
     ax.tick_params(axis="x", length=0, labelsize=13, labelcolor=INK)
