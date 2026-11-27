@@ -8,6 +8,11 @@ No evidence value is estimated or smoothed.
 
     .venv/bin/python tools/figures/masked-sobolev.py            # charts only
     .venv/bin/python tools/figures/masked-sobolev.py --assets   # also redraw the animated geometry toys
+    .venv/bin/python tools/figures/masked-sobolev.py --extract  # re-read the worst-case violins from the paper PDF
+
+The worst-case chart redraws the paper's Figure 3 from the vector geometry of its own figure
+file (tools/figures/data/masked-sobolev-rmi-violin.json); the per-instance values are not
+distributed with the paper.
 
 The --assets step renders the unchanged solved JSON grids in the read-only paper-site
 repo. It never invokes an optimizer or changes the data. The dexterous image is retained.
@@ -101,32 +106,124 @@ def fig_smooth():
 
 
 # --------------------------------------------------------------------------- #
-# 2. Many active-set regimes: AC-OPF (paper Table 1 and Table 2)
+# 2. Many active-set regimes: AC-OPF (paper Table 1, Figure 3 and Table 2)
+#    Three charts: the mean (Table 1) and the per-instance worst case (Fig. 3)
+#    are shown side by side; the mask ablation (Table 2) stands on its own.
 # --------------------------------------------------------------------------- #
-def fig_acopf():
-    fig, axes = plt.subplots(2, 1, figsize=(4.8, 5.0), gridspec_kw={"hspace": .62, "height_ratios": [1, 1.05]})
-    # (a) mean absolute infeasibility, Table 1
-    ax = axes[0]
-    nets = ["IEEE-300", "PEGASE-1k", "RTE-6k"]
+NETS = ["IEEE-300", "PEGASE-1k", "RTE-6k"]
+ACOPF_SIZE = (4.8, 4.5)
+
+
+def fig_acopf_mean():
+    """Mean absolute infeasibility, paper Table 1."""
+    fig, ax = plt.subplots(figsize=ACOPF_SIZE)
     sob = [0.0099, 0.0066, 0.0042]
     val = [0.0116, 0.0098, 0.0059]
-    x = np.arange(len(nets))
+    x = np.arange(len(NETS))
     w = .36
     ax.bar(x - w / 2 - .01, sob, w, color=SOB, zorder=2, label="Masked Sobolev")
     ax.bar(x + w / 2 + .01, val, w, color=VAL, zorder=2, label="Value-only")
     for xi, s, v in zip(x, sob, val):
         ax.text(xi - w / 2 - .01, s + .0003, f"{s:.4f}", ha="center", va="bottom", fontsize=13, color=INK)
         ax.text(xi + w / 2 + .01, v + .0003, f"{v:.4f}", ha="center", va="bottom", fontsize=13, color=INK)
-    ax.set_xticks(x, nets)
+    ax.set_xticks(x, NETS)
     ax.tick_params(axis="x", length=0, labelsize=13, labelcolor=INK)
     ax.grid(axis="x", visible=False)
-    ax.set_ylim(0, .018)
-    ax.set_yticks([0, .005, .010])
+    ax.set_ylim(0, .015)
+    ax.set_yticks([0, .005, .010, .015])
     ax.set_ylabel("Mean absolute infeasibility", color=MUTED, fontsize=13)
-    ax.legend(frameon=False, fontsize=13, loc="upper center", ncol=2, bbox_to_anchor=(.5, 1.18), columnspacing=.7, handlelength=1)
-    title(ax, "Average infeasibility")
-    # (b) IEEE-300 mask-density ablation, Table 2; value-only reference from Table 1
-    ax = axes[1]
+    ax.legend(frameon=False, fontsize=13, loc="upper center", ncol=2, bbox_to_anchor=(.5, 1.1), columnspacing=.7, handlelength=1)
+    title(ax, "Average infeasibility", pad=34)
+    save(fig, "acopf-mean")
+
+
+# Per-instance worst-case data are not distributed with the paper. The chart redraws the
+# paper's own figure (all_cases_diff_max_violin.pdf, Figure 3) from its vector geometry:
+# the violin outlines and the outlier markers are read from the PDF and mapped to data
+# units through the PDF's own gridlines. Nothing is re-estimated or smoothed.
+PAPER = Path.home() / "Workspace" / "Sobolev-NEURIPS-Andrew-2026"
+VIOLIN_PDF = PAPER / "all_cases_diff_max_violin.pdf"
+VIOLIN_DATA = Path(__file__).resolve().parent / "data" / "masked-sobolev-rmi-violin.json"
+# Medians and the share of worse instances are quoted from the paper text (Sec. 5.2).
+RMI_MEDIAN = {"IEEE-300": 18, "PEGASE-1k": 400, "RTE-6k": 180}
+
+
+def extract_violin():
+    """Read the violins and outlier markers of the paper's figure into VIOLIN_DATA."""
+    import re
+    import zlib
+    raw = VIOLIN_PDF.read_bytes()
+    obj = re.search(rb"/Contents (\d+) 0 R", raw).group(1)
+    start = raw.index(b"stream\n", raw.index(b"\n" + obj + b" 0 obj")) + len(b"stream\n")
+    body = raw[start:raw.index(b"endstream", start)]
+    page = (body if body.lstrip().startswith(b"/") else zlib.decompress(body)).decode("latin-1")
+    # Horizontal gridlines (alpha 0.098, 0.5 pt) and vertical category gridlines.
+    # The axis spines at x = 66.07 and y = 44.21 share the pattern; drop them.
+    grid_y = sorted({float(m) for m in re.findall(r"W n\n66\.07 ([\d.]+) m\n588\.19 \1 l\nS", page)} - {44.21})
+    grid_x = sorted({float(m) for m in re.findall(r"W n\n([\d.]+) 44\.21 m\n\1 388\.19 l\nS", page)} - {66.07})
+    assert len(grid_y) == 5 and len(grid_x) == 3, (grid_y, grid_x)
+    # The paper's y ticks are 0, 500, ..., 2000 on those gridlines (linear axis).
+    slope = np.polyfit(grid_y, [0, 500, 1000, 1500, 2000], 1)
+    to_data = lambda y: float(np.polyval(slope, y))
+    nearest = lambda x: int(np.argmin([abs(x - c) for c in grid_x]))
+    spacing = grid_x[1] - grid_x[0]
+    out = {"source": "all_cases_diff_max_violin.pdf (Figure 3 of the paper), vector geometry",
+           "y_units": "relative reduction in maximum infeasibility, RMI (%)",
+           "cases": {n: {"outline": [], "outliers": []} for n in NETS}}
+    # Violin fills: grey, alpha 0.6, polygon of m/l segments.
+    for body in re.findall(r"/GS153 gs\n0\.502 0\.502 0\.502 rg\nq\n.*?W n\n(.*?)\nQ", page, re.S):
+        pts = [tuple(map(float, ln.split()[:2])) for ln in body.split("\n") if ln.split()[-1] in ("m", "l")]
+        k = nearest(np.mean([p[0] for p in pts]))
+        out["cases"][NETS[k]]["outline"] = [[round((px - grid_x[k]) / spacing, 5), round(to_data(py), 3)]
+                                            for px, py in pts]
+    # Outlier markers: small filled circles drawn with Bezier curves.
+    for body in re.findall(r"q\n((?:(?!\nQ\n).)*?0\.502 0\.502 0\.502 rg(?:(?!\nQ\n).)*?)\nQ\n", page, re.S):
+        if "/GS153" in body:
+            continue
+        nums = [list(map(float, ln.split()[:-1])) for ln in body.split("W n\n")[-1].split("\n")
+                if ln.split() and ln.split()[-1] in ("m", "c")]
+        xs, ys = [n[-2] for n in nums], [n[-1] for n in nums]
+        cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+        out["cases"][NETS[nearest(cx)]]["outliers"].append(round(to_data(cy), 2))
+    for case in out["cases"].values():
+        case["outliers"].sort()
+    VIOLIN_DATA.parent.mkdir(exist_ok=True)
+    VIOLIN_DATA.write_text(json.dumps(out, indent=1) + "\n")
+    print("violin data:", {n: (len(c["outline"]), len(c["outliers"])) for n, c in out["cases"].items()})
+
+
+def fig_acopf_worstcase():
+    """Per-instance worst-case violation, paper Figure 3 (redrawn from its geometry)."""
+    data = json.loads(VIOLIN_DATA.read_text())["cases"]
+    fig, ax = plt.subplots(figsize=ACOPF_SIZE)
+    lo = -260
+    ax.axhspan(lo, 0, color="#f1efe9", lw=0, zorder=0)
+    ax.axhline(0, color=MUTED, lw=1.0, zorder=1)
+    for k, net in enumerate(NETS):
+        outline = np.array(data[net]["outline"])
+        half = np.abs(outline[:, 0]).max()
+        ax.fill(k + outline[:, 0] * .42 / half, outline[:, 1], color=SOB, alpha=.85, lw=.8, ec=SOB, zorder=2)
+        pts = data[net]["outliers"]
+        ax.plot(np.full(len(pts), k), pts, "o", ms=3.2, color=INK, mec="white", mew=.4, zorder=3)
+    ax.set_xticks(range(3), NETS)
+    ax.tick_params(axis="x", length=0, labelsize=13, labelcolor=INK)
+    for k, net in enumerate(NETS):
+        ax.annotate(f"median ≈ {RMI_MEDIAN[net]}%", (k, 0), xycoords=("data", "axes fraction"),
+                    xytext=(0, -27), textcoords="offset points", ha="center", va="top", fontsize=12, color=MUTED)
+    ax.grid(axis="x", visible=False)
+    ax.set_xlim(-.5, 2.5)
+    ax.set_ylim(lo, 2400)
+    ax.set_yticks([0, 500, 1000, 1500, 2000])
+    ax.set_ylabel("Worst-case reduction (%)", color=MUTED, fontsize=13)
+    ax.text(-.46, 2330, "Above 0: Sobolev better", ha="left", va="top", fontsize=12, color=MUTED)
+    ax.text(-.46, lo / 2 - 25, "Sobolev worse", ha="left", va="center", fontsize=12, color=MUTED)
+    title(ax, "Worst-case violation, per instance")
+    save(fig, "acopf-worstcase")
+
+
+def fig_acopf_mask():
+    """IEEE-300 mask-density ablation, paper Table 2; value-only reference from Table 1."""
+    fig, ax = plt.subplots(figsize=ACOPF_SIZE)
     dens = ["5%", "10%", "25%", "100%\n(dense)"]
     inf = [0.0099, 0.0094, 0.0141, 0.0517]
     xb = np.arange(len(dens))
@@ -144,7 +241,7 @@ def fig_acopf():
     ax.set_xlabel("Jacobian entries retained (IEEE-300)", color=MUTED, fontsize=13)
     ax.set_ylabel("Mean absolute infeasibility", color=MUTED, fontsize=13)
     title(ax, "Infeasibility against mask density")
-    save(fig, "acopf")
+    save(fig, "acopf-mask")
 
 
 # --------------------------------------------------------------------------- #
@@ -388,8 +485,12 @@ def assets():
 
 
 if __name__ == "__main__":
+    if "--extract" in sys.argv:
+        extract_violin()
     fig_smooth()
-    fig_acopf()
+    fig_acopf_mean()
+    fig_acopf_worstcase()
+    fig_acopf_mask()
     fig_portfolio()
     fig_mask_regimes()
     if "--assets" in sys.argv:
