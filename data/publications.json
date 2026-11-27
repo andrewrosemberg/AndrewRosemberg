@@ -15,11 +15,13 @@
   "note": "Earlier preprint: <em>Sobolev Training of End-to-End Optimization Proxies</em> (arXiv, 2025).",
   "links": {
    "site": "https://andrewrosemberg.github.io/NeurIPS2026-Masked-Sobolev-Optimization-Proxies/",
+   "paper": "https://openreview.net/pdf?id=XuxAvk8BQy",
    "neurips": "https://neurips.cc/virtual/2026/loc/atlanta/poster/151801",
    "arxiv": "https://arxiv.org/abs/2505.11342"
   },
   "link_labels": {
    "site": "Paper website",
+   "paper": "Paper (OpenReview)",
    "neurips": "NeurIPS page",
    "arxiv": "arXiv"
   },
@@ -28,7 +30,7 @@
   "projects": [
    "masked-sobolev"
   ],
-  "bibtex": "@inproceedings{rosemberg2026masked,\n  title     = {Masked Sobolev Training for Feasibility-Reliable Optimization Proxies},\n  author    = {Rosemberg, Andrew W. and Dias Garcia, Joaquim and Bent, Russell and Van Hentenryck, Pascal},\n  booktitle = {Advances in Neural Information Processing Systems},\n  year      = {2026}\n}"
+  "bibtex": "@inproceedings{rosemberg2026masked,\n  title     = {Masked Sobolev Training for Feasibility-Reliable Optimization Proxies},\n  author    = {Rosemberg, Andrew W. and Dias Garcia, Joaquim and Bent, Russell and Van Hentenryck, Pascal},\n  booktitle = {Advances in Neural Information Processing Systems},\n  year      = {2026},\n  url       = {https://openreview.net/forum?id=XuxAvk8BQy}\n}"
  },
  {
   "id": "rosemberg2025general",
